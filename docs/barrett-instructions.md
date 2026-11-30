@@ -6,7 +6,7 @@ This document explains how `handle_barrett` works, how its ARM instructions map 
 
 `handle_barrett` receives a 3-byte input, combines it into a 32-bit value `x`, runs Barrett reduction, stores the result, and sends it back over SimpleSerial.
 
-![arm-instructions](arm-instructions.png)
+![arm-instructions](./img/arm-instructions.png)
 
 | Stage             | What happens                                                   |
 | ----------------- | -------------------------------------------------------------- |
