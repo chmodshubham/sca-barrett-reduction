@@ -3,5 +3,9 @@ simpleserial-barrett-*.*
 Makefile.platform
 .ipynb_checkpoints/
 .DS_Store
+.claude/
+plan.md
+todo.md
+.vscode/
 # *.npz
 # tvla_*_traces.csv
