@@ -17,6 +17,7 @@ Each root Barrett notebook builds its firmware with `make -C <folder>` and flash
 | `simpleserial-barrett-asm`   | `barrett.S`: the compiler's instructions for `barrett_reduce`, with the trigger set by direct stores to the PIOA `SODR`/`CODR` registers (pin PA7). `TRIGGER_STAGE` 1 to 15. | `tvla_asm_sweep.ipynb`, `pcc_barrett.ipynb`                                                       | `figures/asm-sweep`, `figures/pcc`    |
 | `simpleserial-barrett-regs`  | The same Barrett instructions as `simpleserial-barrett-asm/barrett.S`, with a store after each one into the 19-entry `regs` array                                            | `register_values.ipynb`                                                                           | none                                  |
 | `simpleserial-barrett-cpa`   | Copy of `-asm` for the CPA attack. The board keeps a secret `x`. The window instructions read `N` and `mu` from a struct, not from constants. No `TRIGGER_STAGE`.            | `cpa_barrett.ipynb`                                                                               | `figures/cpa`                         |
+| `simpleserial-barrett-asm`   | Reuses the `-asm` firmware at `TRIGGER_STAGE` 1 to 15 to characterize the leakage of the Barrett window: which instruction leaks, when, and which bits of `x`. | `leakage_map.ipynb` | `figures/leakage-map` |
 
 `chipwhisperer_tuning.ipynb` tunes the target clock, ADC multiplier, and gain with ChipWhisperer's own `simpleserial-base` firmware, not a firmware from this repository.
 
@@ -31,6 +32,7 @@ All five firmwares use SimpleSerial 1.1. Except for `-cpa`, the host sends comma
 - TVLA notebooks run a fixed-vs-random Welch t-test (`scipy.stats.ttest_ind`) with `FIXED_X = 1212218`. A sample leaks when `|t|` is above `THRESHOLD = 4.5` in both halves of the traces, with the same sign in both halves.
 - `pcc_barrett.ipynb` correlates traces with Hamming-weight and Hamming-distance predictions of each register write. The prediction model needs `CMD_LEN = 3`, the value left in `r1` when the Barrett code starts.
 - `cpa_barrett.ipynb` first correlates each register write with the true `x`, with `N` random in `[N_MIN, N_MAX)` for every run. Then it attacks `x` without using it. It finds the windows from the known `mu` and `N` loads, then guesses `x` byte by byte on the low word of the `umull` result, keeping the best `TOP_K` candidates after each byte. A final check tries the shifted candidates and ranks them.
+- `leakage_map.ipynb` fixes `N` and varies `x`. It builds a per-instruction, per-cycle PCC map and aligns each instruction to time with the `TRIGGER_STAGE` 1 to 15 sweep. It then attributes each instruction to the bits of `x` it depends on, using a model-side bit-flip sensitivity matrix scaled by the measured PCC.
 - Every power-capture notebook first runs `N_WARMUP` runs and discards their traces.
 - `docs/c-vs-assembly-sweep-spikes.md` explains why the C sweep changes the traces and the assembly sweep does not. `docs/barrett-instructions.md` maps the C code to its ARM instructions.
 
@@ -110,10 +112,11 @@ jupyter notebook
 | `TRIGGER_STAGE`                                       | `make TRIGGER_STAGE=<n>` in `-sweep` (1 to 11) and `-asm` (1 to 15)                                                                                                                                                                    | `1`, the full window                                                |
 | `FIRMWAREPATH`                                        | `make FIRMWAREPATH=<path>`                                                                                                                                                                                                             | `../../chipwhisperer/firmware/mcu`, relative to the firmware folder |
 | `FIXED_X`, `N_TRACES`, `SAMPLES`, `SEED`, `THRESHOLD` | First code cell of the four `tvla_*.ipynb` notebooks, `pcc_barrett.ipynb`, and `cpa_barrett.ipynb`. The last two have no `FIXED_X`, and their leak limit is `THRESHOLD / sqrt(N_TRACES)` on the correlation.                           | See each notebook                                                   |
+| `N`, `MU`, `N_TRACES`, `SAMPLES`, `SEED`, `MARGIN` | First code cell of `leakage_map.ipynb`. The Functions cell hard-codes `N` and `MU` too. | `17669`, `243079`, see the notebook |
 
 Rules that span several files:
 
-- The modulus is duplicated in four firmware sources and in every Barrett notebook except `cpa_barrett.ipynb` (`N`, and `MU` in `pcc_barrett.ipynb` and `register_values.ipynb`). Change all of them together. `cpa_barrett.ipynb` picks `N` per run and computes `mu` from it.
+- The modulus is duplicated in four firmware sources and in every Barrett notebook except `cpa_barrett.ipynb` (`N`, and `MU` in `pcc_barrett.ipynb`, `register_values.ipynb`, and `leakage_map.ipynb`). Change all of them together. `cpa_barrett.ipynb` picks `N` per run and computes `mu` from it.
 - The Barrett instructions in `simpleserial-barrett-asm/barrett.S` and `simpleserial-barrett-regs/barrett.S` must stay identical. `register_values.ipynb` compares their disassembly with `arm-none-eabi-objdump`. The `-regs` firmware has extra stores that change the timing, so never use it for power traces.
 - `tvla_trigger_sweep.ipynb` and `tvla_asm_sweep.ipynb` rebuild their firmware once per test with `make clean` and `make TRIGGER_STAGE=<test>`. The `.hex` on disk afterwards is the last stage built. `pcc_barrett.ipynb` and `register_values.ipynb` rebuild the `-asm` firmware at stage 1 before they use it.
 - The window instructions of `simpleserial-barrett-cpa/barrett.S` must match `model()` in the Functions cell of `cpa_barrett.ipynb`. `cpa_barrett.ipynb` builds the `-cpa` firmware itself with `make`.
@@ -128,9 +131,9 @@ for d in simpleserial-barrett simpleserial-barrett-sweep simpleserial-barrett-as
 
 # Remove saved traces and Jupyter cache folders
 cd ~/chipwhisperer-setup/sca-barrett-reduction
-rm -f tvla_*_traces.npz tvla_*_traces.csv pcc_*_traces.npz cpa_*_traces.npz
+rm -f tvla_*_traces.npz tvla_*_traces.csv pcc_*_traces.npz cpa_*_traces.npz leakage_*_traces.npz
 rm -rf .ipynb_checkpoints simpleserial-barrett/.ipynb_checkpoints
 ```
 
 > [!WARNING]
-> `.gitignore` does not exclude the saved `tvla_*_traces.npz`, `tvla_*_traces.csv`, `pcc_*_traces.npz`, and `cpa_*_traces.npz` files. Do not commit them.
+> `.gitignore` does not exclude the saved `tvla_*_traces.npz`, `tvla_*_traces.csv`, `pcc_*_traces.npz`, `cpa_*_traces.npz`, and `leakage_*_traces.npz` files. Do not commit them.
