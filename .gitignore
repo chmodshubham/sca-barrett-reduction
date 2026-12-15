@@ -2,6 +2,8 @@ objdir-*/
 simpleserial-barrett-*.*
 Makefile.platform
 .ipynb_checkpoints/
+.pytest_cache/
+.superpowers/
 .DS_Store
 .claude/
 plan.md
